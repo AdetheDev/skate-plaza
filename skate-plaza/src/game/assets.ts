@@ -3,6 +3,7 @@ import {
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
+import { fit } from './device';
 
 const SCANS = ['concrete', 'cast', 'grit', 'brick', 'paver', 'metal', 'plaster', 'wood'] as const;
 export type Scan = (typeof SCANS)[number];
@@ -75,7 +76,7 @@ function loaders(base: string, manager: LoadingManager, all: Texture[]) {
       t.anisotropy = 8;
       t.minFilter = LinearMipmapLinearFilter;
       t.magFilter = LinearFilter;
-      all.push(t);
+      all.push(fit(t, tile ? 512 : 2048));
       return t;
     },
     async env(file: string) {

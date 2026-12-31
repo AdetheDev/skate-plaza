@@ -6,10 +6,10 @@ A skateboarding story that runs in the browser. Two open districts (Lagos and Ne
 npm ci
 npm run dev        # http://localhost:3000
 npm run build && npm start
-npm test           # physics, both cities, the whole story, and the race
+npm test           # physics, both cities, the whole story, the race and the controls
 ```
 
-You need a keyboard or a gamepad, and a browser with WebGL 2.
+It plays with a keyboard, a gamepad or a touch screen, in any browser with WebGL 2.
 
 ## Playing
 
@@ -27,9 +27,15 @@ You need a keyboard or a gamepad, and a browser with WebGL 2.
 | Drag the mouse | Look around |
 | M, Esc, P, R | Map, pause, photo mode, back to the start point |
 
+Every key can be changed in Settings, or under Controls while paused. Choosing a key that's already in use swaps the two. Esc always pauses.
+
+### On a phone
+
+Best held sideways. The left thumb steers: put it down anywhere on that side. Up pushes, down brakes. Hold Ollie and let go to jump, and tap a flip in the air. Drag anywhere else to look around, and pinch to zoom in photo mode. Settings, or Controls while paused, lets you drag each button to a new place, resize them all or swap sides; upright and sideways are kept separately. Textures, shadows and lens effects are lighter on phones.
+
 ### Storm run
 
-On the main menu. A and D steer, W tucks for speed, S brakes, Space hops a works barrier, R starts again. Sitting close behind another rider gives you a slipstream. Your best time is kept.
+On the main menu. A and D steer, W tucks for speed, S brakes, Space hops a works barrier, R starts again. Meteors fall on the road about two and a half seconds before you reach them: steer round, or hop once they've landed. Hitting one halves your speed. Sitting close behind another rider gives you a slipstream. Your best time is kept.
 
 Gamepad: left stick steers or walks, A pops, X and B flip, Y steps off the board, D-pad up talks.
 
@@ -51,6 +57,8 @@ src/game/meteors.ts       The meteor shower.
 src/game/storm-track.ts   Storm run's road, as a list of lengths, bends and slopes. Change it here.
 src/game/storm-race.ts    The race: ten riders, steering, contact, slipstream. No drawing.
 src/game/storm*.ts        Its scene, weather, racers and helmet-camera lens.
+src/game/keys.ts          Which key does what, and where the touch buttons are.
+src/game/device.ts        What changes on a phone.
 src/game/roster.ts        Riders, boards and what their stats do.
 ```
 

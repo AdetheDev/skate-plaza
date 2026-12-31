@@ -11,7 +11,7 @@ export const metadata: Metadata = {
   title: 'Unfinished Line',
   description: 'A skateboarding story set in Lagos and New York, playable in your browser.',
 };
-export const viewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: '#0f1418' };
+export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#0f1418' };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (

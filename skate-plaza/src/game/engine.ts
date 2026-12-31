@@ -9,10 +9,12 @@ import { loadAssets, type Assets } from './assets';
 import { SkateAudio } from './audio';
 import { ChaseCamera } from './camera';
 import { loadCity, type District } from './city';
+import { isTouch } from './device';
 import { Director, nextMission, readSave, writeSave, type Save } from './director';
 import { Effects } from './effects';
 import { FINISH, LensPass } from './lens';
 import { clock, createSky, night, skaterLight, SUN_DIRECTION, SUN_IRRADIANCE, keyLight } from './materials';
+import { DEFAULT_KEYS, plain, type Action, type Keys, type PadLayout } from './keys';
 import { Meteors } from './meteors';
 import { CastLibrary, makeBody, Person, type Body } from './people';
 import { SkatePhysics, STEP, type Mover } from './physics';
@@ -34,8 +36,8 @@ const HUD_INTERVAL = 0.1;
 const STILL = { left: false, right: false, tuck: false, brake: false, hop: false };
 
 type Held = 'push' | 'brake' | 'left' | 'right' | 'spinLeft' | 'spinRight' | 'jump' | 'run';
-const HOLD: Record<string, Held> = { KeyW: 'push', KeyS: 'brake', KeyA: 'left', KeyD: 'right', ArrowLeft: 'spinLeft', ArrowRight: 'spinRight', Space: 'jump', ShiftLeft: 'run', ShiftRight: 'run' };
-const PRESS: Record<string, PressAction> = { Space: 'jump', KeyW: 'push', KeyS: 'brake', KeyQ: 'kickflip', KeyE: 'heelflip', KeyJ: 'shuvit', KeyL: 'fsShuvit', KeyV: 'walk' };
+const HOLD: ReadonlySet<Action> = new Set<Held>(['push', 'brake', 'left', 'right', 'spinLeft', 'spinRight', 'jump', 'run']);
+const PRESS: ReadonlySet<Action> = new Set<PressAction>(['jump', 'push', 'brake', 'kickflip', 'heelflip', 'shuvit', 'fsShuvit', 'walk']);
 
 /** Where the menus look: camera, then what it looks at. */
 const VIEWS: Record<WorldId, { from: [number, number, number]; at: [number, number, number]; to: [number, number, number]; rider: [number, number, number] }> = {
@@ -50,7 +52,7 @@ export interface EngineOptions {
   /** Where public/assets is served from. */
   assetBase?: string;
 }
-export interface Settings { volume: number; sensitivity: number; quality: 'auto' | 'high' | 'low'; subtitles: boolean; motion: boolean }
+export interface Settings { volume: number; sensitivity: number; quality: 'auto' | 'high' | 'low'; subtitles: boolean; motion: boolean; keys: Keys; pads: PadLayout }
 interface Cast { npc: Npc; person: Person; mover: Mover }
 
 export class SkateEngine {
@@ -103,14 +105,15 @@ export class SkateEngine {
   /** Hit-stop: seconds of frozen simulation left. */
   private freeze = 0;
   private time = 0; private hudClock = 0; private hud: HudState | null = null;
-  private slow = 0; private level = 0;
+  private slow = 0; private level = isTouch ? 2 : 0;
   private exposure = 0.66;
   /** Skips the slow light adaptation for the first moments after a cut. */
   private cutT = 0;
   private talk: { lines: Line[]; i: number; who: Cast | null; then: () => void; age: number } | null = null;
   private note: HudState['note'] = null; private noteT = 0; private card: HudState['card'] = null; private cardT = 0; private uid = 0;
   private dragging = -1;
-  private settings: Settings = { volume: 0.8, sensitivity: 1, quality: 'auto', subtitles: true, motion: true };
+  private settings: Settings = { volume: 0.8, sensitivity: 1, quality: 'auto', subtitles: true, motion: true, keys: DEFAULT_KEYS, pads: { size: 1, flip: false, wide: {}, tall: {} } };
+  private bound = new Map<string, Action>();
   private readonly pointer = new Vector2(); private readonly tmp = new Vector3(); private readonly tmp2 = new Vector3(); private readonly offset = new Vector3(); private readonly head = new Vector3(); private readonly probe = newGroundHit();
   private readonly ro: ResizeObserver;
   private disposed = false; private stepT = 0;
@@ -143,7 +146,7 @@ export class SkateEngine {
     this.scene.fog = this.fog;
     const s = this.sun;
     s.castShadow = true;
-    s.shadow.mapSize.set(2048, 2048);
+    s.shadow.mapSize.setScalar(isTouch ? 1024 : 2048);
     this.scene.add(s, s.target, this.sky, this.meteors.mesh);
     this.meteors.onFireball = () => { if (this.phase !== 'paused') this.audio.fireball(); };
 
@@ -151,6 +154,9 @@ export class SkateEngine {
     this.bloom = new UnrealBloomPass(new Vector2(4, 4), 0.13, 0.7, 2.6);
     // A stand-in camera until the first place loads; LensPass reads it through a getter.
     this.lens = new LensPass(this.scene, () => this.storm?.camera ?? this.chase.camera);
+    if (isTouch) this.lens.focusBlur = this.lens.occlusion = false;
+    this.bind(DEFAULT_KEYS);
+    this.canvas.addEventListener('webglcontextlost', this.onLost);
     this.smear = new SmearPass(() => this.storm!.camera, this.lens.depth); this.helmet = new ShaderPass(HELMET); this.helmet.enabled = false;
     this.finish = new ShaderPass(FINISH);
     for (const x of [this.lens, this.smear, this.bloom, new OutputPass(), this.finish, this.helmet]) this.composer.addPass(x);
@@ -326,12 +332,12 @@ export class SkateEngine {
     if (this.phase === 'playing') { this.chase.beginOrbit(this.skater!.focus); this.audio.hush(); this.releaseKeys(); this.setPhase('photo'); } else if (this.phase === 'photo') this.setPhase('playing');
   }
   apply(s: Settings): void {
-    this.settings = s;
+    this.settings = s; this.bind(s.keys);
     this.audio.setVolume(s.volume);
     if (this.chase) { this.chase.sensitivity = s.sensitivity; this.chase.reducedMotion = !s.motion || matchMedia('(prefers-reduced-motion: reduce)').matches; if (this.storm) this.storm.motion = !this.chase.reducedMotion; }
     const level = s.quality === 'low' ? 2 : 0;
     if (this.level !== level && s.quality !== 'auto') { this.level = level; }
-    this.lens.focusBlur = s.quality !== 'low';
+    this.lens.focusBlur = s.quality === 'high' || (s.quality === 'auto' && !isTouch);
     this.resize();
   }
   swapFooting(): void { this.physics.footing = this.physics.footing === 'goofy' ? 'regular' : 'goofy'; this.pushHud(true); }
@@ -349,7 +355,7 @@ export class SkateEngine {
     run.motion = !this.chase.reducedMotion;
     run.onChange = () => this.pushHud(true);
     run.onFinish = (place, time) => { const b = this.save.storm, best = !b.time || time < b.time; this.save.storm = { time: best ? time : b.time, place: b.place ? Math.min(b.place, place) : place }; writeSave(this.save); this.cb.onProgress?.(this.save); return best; };
-    this.lens.scene = run.scene; this.smear.enabled = this.helmet.enabled = true; this.finish.enabled = false; this.renderer.shadowMap.enabled = false;
+    this.lens.scene = run.scene; this.smear.enabled = !isTouch; this.helmet.enabled = true; this.finish.enabled = false; this.renderer.shadowMap.enabled = false;
     this.fogFocus = this.lens.focus.toArray() as [number, number, number]; this.lens.focus.set(60, 900, 0.7);
     this.bloom.threshold = 2.2; this.bloom.strength = 0.11; this.renderer.toneMappingExposure = 1.5;
     this.audio.music(false); await this.audio.unlock(); this.audio.gust(true);
@@ -368,7 +374,7 @@ export class SkateEngine {
   get storming(): boolean { return !!this.storm; }
   private stormFrame(dt: number, draw: boolean): void {
     const run = this.storm!, i = this.input; this.readPad();
-    run.frame(dt, { left: i.left || i.spinLeft, right: i.right || i.spinRight, tuck: i.push, brake: i.brake, hop: i.jump }, this.phase === 'playing'); i.pressed.clear();
+    run.frame(dt, { left: i.left || i.spinLeft, right: i.right || i.spinRight, tuck: i.push, brake: i.brake, hop: i.jump || i.pressed.has('jump') }, this.phase === 'playing'); i.pressed.clear();
     this.cb.onFast({ balance: 0, combo: 0, heading: 0, goal: null, marks: [], race: run.fast() });
     if (!draw) return;
     const u = this.helmet.uniforms; u.uTime.value = storm.time.value; u.uRush.value = run.motion ? run.rush : 0.15; u.uHit.value = run.hit;
@@ -386,7 +392,8 @@ export class SkateEngine {
     return best;
   }
   private get upcoming(): Mission | null { return this.story && !this.director?.mission ? nextMission(this.worldId, this.save.done) : null; }
-  private interact(): void {
+  interact(): void {
+    if (this.phase !== 'playing') return;
     if (this.storm) return;
     const c = this.nearest();
     if (!c || this.physics.mode === 'air' || this.physics.mode === 'grind' || this.physics.mode === 'bail' || this.physics.speed > 3.5) return;
@@ -468,16 +475,27 @@ export class SkateEngine {
   }
 
   /* ------------------------------- input ------------------------------ */
+  private bind(k: Keys): void { this.bound = new Map((Object.entries(k) as [Action, string][]).map(([a, c]) => [c, a])); this.releaseKeys(); }
+  /** The touch stick. Each axis -1..1, down is positive. */
+  stick(x: number, y: number): void {
+    const i = this.input, was = [i.push, i.brake]; this.audio.wake();
+    if (this.phase !== 'playing') x = y = 0;
+    i.left = x < -0.3; i.right = x > 0.3; i.spinLeft = x < -0.45; i.spinRight = x > 0.45; i.push = y < -0.5; i.brake = y > 0.55; i.run = Math.hypot(x, y) > 0.92;
+    if (i.push && !was[0]) i.pressed.add('push');
+    if (i.brake && !was[1]) i.pressed.add('brake');
+  }
+  touchJump(on: boolean): void { this.input.jump = on && this.phase === 'playing'; if (this.input.jump) this.input.pressed.add('jump'); }
+  press(a: PressAction): void { if (this.phase === 'playing') this.input.pressed.add(a); }
   private readonly onKeyDown = (e: KeyboardEvent): void => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     // Focused buttons keep their native Space and Enter.
     if ((e.code === 'Space' || e.code === 'Enter') && e.target instanceof HTMLButtonElement) return;
     if (this.phase === 'talk') {
-      if (!e.repeat && ['Space', 'Enter', 'KeyF', 'KeyE'].includes(e.code)) { e.preventDefault(); this.advance(); }
+      if (!e.repeat && (['Space', 'Enter'].includes(e.code) || ['talk', 'jump'].includes(this.bound.get(plain(e.code)) ?? ''))) { e.preventDefault(); this.advance(); }
       return;
     }
     if (this.phase === 'photo') {
-      if (e.code === 'KeyP' || e.code === 'Escape') { if (!e.repeat) this.togglePhoto(); }
+      if (this.bound.get(plain(e.code)) === 'photo' || e.code === 'Escape') { if (!e.repeat) this.togglePhoto(); }
       else if (e.code === 'ArrowLeft') this.chase.drag(-28, 0);
       else if (e.code === 'ArrowRight') this.chase.drag(28, 0);
       else if (e.code === 'ArrowUp') this.chase.drag(0, 24);
@@ -486,17 +504,17 @@ export class SkateEngine {
       return;
     }
     if (this.phase !== 'playing') return;
-    if (e.code === 'KeyP' && !e.repeat) return this.togglePhoto();
-    if (e.code === 'KeyF' && !e.repeat) return this.interact();
-    if (e.code === 'KeyR' && !e.repeat) return this.reset();
-    const h = HOLD[e.code], a = PRESS[e.code];
-    if (h) this.input[h] = true;
-    if (a && !e.repeat) this.input.pressed.add(a);
-    if (h || a) e.preventDefault();
+    const a = this.bound.get(plain(e.code));
+    if (!a) return;
+    e.preventDefault();
+    if (HOLD.has(a)) this.input[a as Held] = true;
+    if (e.repeat) return;
+    if (a === 'photo') this.togglePhoto(); else if (a === 'talk') this.interact(); else if (a === 'reset') this.reset();
+    else if (PRESS.has(a)) this.input.pressed.add(a as PressAction);
   };
   private readonly onKeyUp = (e: KeyboardEvent): void => {
-    const h = HOLD[e.code];
-    if (h) this.input[h] = false;
+    const a = this.bound.get(plain(e.code));
+    if (a && HOLD.has(a)) this.input[a as Held] = false;
   };
   private readonly releaseKeys = (): void => {
     const i = this.input;
@@ -505,11 +523,19 @@ export class SkateEngine {
   };
   private readonly onPointerDown = (e: PointerEvent): void => {
     if (this.phase !== 'photo' && this.phase !== 'playing' && this.phase !== 'menu') return;
+    this.audio.wake();
+    // A second finger zooms in Photo Mode, and otherwise waits its turn.
+    if (this.dragging >= 0) { if (this.phase === 'photo') { this.pinch = e.pointerId; this.pinchAt.set(e.clientX, e.clientY); } return; }
     this.dragging = e.pointerId;
     this.pointer.set(e.clientX, e.clientY);
     this.host.setPointerCapture(e.pointerId);
   };
   private readonly onPointerMove = (e: PointerEvent): void => {
+    if (this.pinch >= 0 && (e.pointerId === this.pinch || e.pointerId === this.dragging)) {
+      const before = this.pinchAt.distanceTo(this.pointer); (e.pointerId === this.pinch ? this.pinchAt : this.pointer).set(e.clientX, e.clientY);
+      const after = this.pinchAt.distanceTo(this.pointer); if (before > 8 && after > 8 && this.phase === 'photo') this.chase.zoom(Math.log(before / after) / 0.0011);
+      return;
+    }
     if (this.dragging !== e.pointerId) return;
     const dx = e.clientX - this.pointer.x, dy = e.clientY - this.pointer.y;
     this.pointer.set(e.clientX, e.clientY);
@@ -517,14 +543,17 @@ export class SkateEngine {
     else if (this.phase === 'playing' && !this.storm) this.chase.look_(dx, dy, this.physics.mode === 'walk');
     else if (this.view === 'rider' || this.view === 'board') this.spin -= dx * 0.007;
   };
-  private readonly onPointerUp = (e: PointerEvent): void => { if (this.dragging === e.pointerId) this.dragging = -1; };
+  private readonly onPointerUp = (e: PointerEvent): void => { if (e.pointerId === this.pinch) this.pinch = -1; if (this.dragging === e.pointerId) this.dragging = this.pinch = -1; };
+  private pinch = -1; private readonly pinchAt = new Vector2();
+  private readonly onLost = (e: Event): void => { e.preventDefault(); this.stop(); this.audio.hush(); this.cb.onLost?.(); };
   private readonly onWheel = (e: WheelEvent): void => {
     if (this.phase !== 'photo') return;
     e.preventDefault();
     this.chase.zoom(e.deltaY);
   };
   private readonly onVisibility = (): void => {
-    if (document.hidden) { this.stop(); this.releaseKeys(); this.audio.hush(); } else if (this.world) this.start();
+    // On a phone, a call or a lock screen should not cost you the race.
+    if (document.hidden) { if (isTouch) this.pause(true); this.stop(); this.releaseKeys(); this.audio.hush(); } else if (this.world) { this.audio.wake(); this.start(); }
   };
   private padDown = 0;
   /** Standard gamepads: left stick to steer or walk, A to pop, X/B to flip. */
@@ -756,7 +785,7 @@ export class SkateEngine {
 
   private resize(): void {
     const w = Math.max(1, this.host.clientWidth), h = Math.max(1, this.host.clientHeight);
-    const ratio = Math.min(devicePixelRatio || 1, [1.75, 1.25, 1, 0.75][this.level]);
+    const ratio = Math.min(devicePixelRatio || 1, (isTouch ? [2, 1.7, 1.4, 1] : [1.75, 1.25, 1, 0.75])[this.level]);
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h);
     this.composer.setPixelRatio(ratio);
@@ -769,6 +798,7 @@ export class SkateEngine {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.canvas.removeEventListener('webglcontextlost', this.onLost);
     this.stop();
     this.ro.disconnect();
     removeEventListener('keydown', this.onKeyDown);

@@ -3,11 +3,13 @@ import {
 } from 'three';
 import type { Assets } from './assets';
 import type { SkateAudio } from './audio';
+import { tallFov } from './device';
 import { flash, lightHere, type LightHere } from './materials';
 import { makeBody, type Body, type CastLibrary, type PersonId } from './people';
 import type { SkatePhysics } from './physics';
 import { Skater } from './skater';
-import { StormRace, type Racer, type RaceInput } from './storm-race';
+import { StrikeField } from './storm-meteors';
+import { FALL, StormRace, STRIKES, type Racer, type RaceInput } from './storm-race';
 import { at, buildTrack, frameAt, HALF, newFrame, type Track } from './storm-track';
 import { buildStorm, storm, stormSky, type StormWorld } from './storm-world';
 import type { Materials } from './textures';
@@ -39,6 +41,7 @@ export class StormRun {
   private readonly rain: Mesh<InstancedBufferGeometry, ShaderMaterial>; private readonly spray: Points<BufferGeometry, ShaderMaterial>; private readonly mist: { p: Float32Array; a: Float32Array; v: Float32Array; next: number };
   private readonly F = newFrame(); private readonly G = newFrame(); private readonly v = new Vector3(); private readonly v2 = new Vector3(); private readonly m = new Matrix4(); private readonly q = new Quaternion(); private readonly look = new Quaternion();
   private roll = 0; private shake = 0; private dip = 0; private dipV = 0; private yaw = 0; private nextBolt = 5; private bolt = 0; private fov = 74; private first = true; private t = 0; private acc = 0; private readonly own: { dispose(): void }[] = [];
+  private readonly strikes = this.keep(new StrikeField(STRIKES)); private glow = 0;
   private count = 3; private goAt = -1;
   result: RaceHud['result'] = null;
   onChange: () => void = () => undefined;
@@ -65,7 +68,7 @@ export class StormRun {
     FIELD.forEach(([, suit, helmet], i) => this.riders.push(this.suitUp(i, people[i], cast, suit, helmet)));
     this.rain = this.makeRain(); this.scene.add(this.rain);
     const N = 900; this.mist = { p: new Float32Array(N * 3).fill(-999), a: new Float32Array(N * 2), v: new Float32Array(N * 4), next: 0 }; this.spray = this.makeSpray(N); this.scene.add(this.spray);
-    this.placeBarriers();
+    this.scene.add(this.strikes.root); this.placeBarriers();
   }
 
   /* ------------------------------ racers ------------------------------ */
@@ -150,7 +153,7 @@ export class StormRun {
   /* ------------------------------- loop ------------------------------- */
   again(): void {
     this.race = new StormRace(this.race.track, this.tune, 1 + Math.floor(Math.random() * 9999)); this.riders.forEach((k, i) => { k.r = this.race.racers[i]; });
-    this.result = null; this.count = 3; this.goAt = -1; this.first = true; this.hit = this.shake = 0; this.acc = 0; this.mist.a.fill(0); this.placeBarriers(); this.onChange();
+    this.result = null; this.count = 3; this.goAt = -1; this.first = true; this.hit = this.shake = this.glow = 0; this.acc = 0; this.mist.a.fill(0); this.placeBarriers(); this.onChange();
   }
   frame(dt: number, input: RaceInput, running: boolean): void {
     if (running) {
@@ -159,6 +162,7 @@ export class StormRun {
       storm.time.value += dt;
       this.lightning(dt); this.updateSpray(dt); this.world.update();
       if (this.race.barriers.some((b) => b.down && b.t < 1.8) || this.first) this.placeBarriers();
+      this.strikes.place(this.race.track, this.race.strikes, this.race.me.s);
       for (const k of this.riders) this.pose(k, dt);
       this.shoot(dt);
     }
@@ -173,6 +177,9 @@ export class StormRun {
       case 'bump': this.shake = Math.max(this.shake, 0.35 * e.hard); this.hit = Math.max(this.hit, 0.35); this.audio.bump(3 + e.hard * 3); break;
       case 'scrape': this.shake = Math.max(this.shake, Math.min(1, e.hard * 0.13)); this.hit = Math.max(this.hit, Math.min(0.9, e.hard * 0.12)); this.audio.scrape(e.hard); for (let i = 0; i < 10; i++) { frameAt(this.race.track, me.s + 0.8, me.u + Math.sign(me.u) * 0.5, 0.2, this.F); this.throwSpray(this.F.pos, this.F.fwd, me.v * 0.8, 0.4); } break;
       case 'barrier': this.shake = 1; this.hit = 1; this.audio.clatter(); break;
+      case 'meteor': this.audio.meteor(FALL); break;
+      case 'impact': this.glow = Math.max(this.glow, 0.35 + e.near); this.shake = Math.max(this.shake, e.near * 0.7); this.audio.impact(e.near); this.erupt(); break;
+      case 'rock': this.shake = 1; this.hit = 1; this.audio.clatter(); this.audio.impact(0.5); break;
       case 'hop': this.audio.pop(0.8); break;
       case 'land': this.dipV -= e.v * 0.22; this.audio.land(e.v); break;
       case 'pass': this.audio.ui('move'); this.onChange(); break;
@@ -181,10 +188,16 @@ export class StormRun {
     }
     events.length = 0;
   }
+  /** Water and grit thrown up where the last meteor came down. */
+  private erupt(): void {
+    let m = null; for (const x of this.race.strikes) if (x.landed && (!m || x.t < m.t)) m = x;
+    if (!m) return;
+    for (let i = 0; i < 46; i++) { const a = Math.random() * 6.283; frameAt(this.race.track, m.s + Math.cos(a) * 0.8, m.u + Math.sin(a) * 0.8, 0.2, this.F); this.v2.copy(this.F.fwd).multiplyScalar(Math.cos(a)).addScaledVector(this.F.right, Math.sin(a)).addScaledVector(this.F.up, 0.5 + Math.random()); this.throwSpray(this.F.pos, this.v2, 7 + Math.random() * 9, 0.55); }
+  }
   private lightning(dt: number): void {
     this.nextBolt -= dt;
     if (this.nextBolt < 0) { this.nextBolt = 6 + Math.random() * 13; this.bolt = 1; const a = Math.random() * 6.28; storm.boltAt.value.set(Math.cos(a), 0.45, Math.sin(a)); this.audio.thunder(0.5 + Math.random() * 1.6); }
-    this.bolt *= Math.exp(-dt * 4.2); const f = this.bolt * (this.motion ? 0.55 + 0.45 * Math.sin(this.t * 71) : 0.4); storm.bolt.value = f; flash.value.set(0.32, 0.38, 0.5).multiplyScalar(f * 0.7);
+    this.bolt *= Math.exp(-dt * 4.2); const f = this.bolt * (this.motion ? 0.55 + 0.45 * Math.sin(this.t * 71) : 0.4); storm.bolt.value = f; this.glow *= Math.exp(-dt * 5); const g = this.glow * (this.motion ? 0.5 : 0.15); flash.value.set(0.32, 0.38, 0.5).multiplyScalar(f * 0.7); flash.value.x += g; flash.value.y += g * 0.42; flash.value.z += g * 0.14;
   }
   private pose(k: Rider, dt: number): void {
     const { r, state: s, sk } = k, F = frameAt(this.race.track, r.s, r.u, r.h, this.F), me = this.race.me, gap = r.s - me.s;
@@ -214,7 +227,7 @@ export class StormRun {
     const up = this.v.copy(F.up).lerp(UP, 0.35).normalize(); this.m.lookAt(new Vector3(), aim, up); this.look.setFromRotationMatrix(this.m); this.look.multiply(this.q.setFromAxisAngle(this.v.set(0, 1, 0), -this.yaw)).multiply(this.q.setFromAxisAngle(this.v.set(0, 0, 1), -this.roll + Math.sin(a * 3.7) * 0.007 * rough + (Math.random() - 0.5) * this.shake * 0.09 * calm)).multiply(this.q.setFromAxisAngle(this.v.set(1, 0, 0), Math.sin(a * 37) * 0.0022 * rough + this.dip * 0.3 * calm));
     if (this.first) cam.quaternion.copy(this.look); else cam.quaternion.slerp(this.look, 1 - Math.exp(-dt * 13));
     cam.position.copy(F.pos); this.sky.position.copy(F.pos);
-    const fov = 68 + calm * (Math.min(1, me.v / 34) * 15 + me.tuck * 2); this.fov += (fov - this.fov) * ease * 0.5; cam.fov = this.fov; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+    const fov = 68 + calm * (Math.min(1, me.v / 34) * 15 + me.tuck * 2); this.fov += (fov - this.fov) * ease * 0.5; cam.fov = tallFov(this.fov, cam.aspect, 0.35); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
     (this.rain.material.uniforms.uEye.value as Vector3).copy(cam.position); (this.rain.material.uniforms.uGo.value as Vector3).copy(F.fwd).multiplyScalar(me.v);
     this.first = false;
   }
@@ -222,7 +235,7 @@ export class StormRun {
   get rush(): number { return Math.min(1, this.race.me.v / 36); }
 
   hud(name: string, best: number): RaceHud { return { name, place: this.race.place, of: 10, count: this.race.clock < 0 ? this.count : this.t - this.goAt < 1.1 ? 0 : -1, best, result: this.result }; }
-  fast(): NonNullable<FastHud['race']> { const r = this.race, m = r.me; return { speed: m.v * 3.6, time: Math.max(0, m.finish || r.clock), along: m.s / r.track.finish, draft: r.draft, fov: Math.round((2 * Math.atan(Math.tan((this.fov * Math.PI) / 360) * this.camera.aspect) * 180) / Math.PI), pack: r.racers.map((o) => Math.min(1, o.s / r.track.finish)) }; }
+  fast(): NonNullable<FastHud['race']> { const r = this.race, m = r.me; return { speed: m.v * 3.6, time: Math.max(0, m.finish || r.clock), along: m.s / r.track.finish, draft: r.draft, threat: r.threat, fov: Math.round((2 * Math.atan(Math.tan((this.camera.fov * Math.PI) / 360) * this.camera.aspect) * 180) / Math.PI), pack: r.racers.map((o) => Math.min(1, o.s / r.track.finish)) }; }
 
   dispose(): void {
     flash.value.set(0, 0, 0); storm.bolt.value = 0;

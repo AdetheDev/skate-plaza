@@ -1,18 +1,18 @@
 'use client';
 
 import { useEffect, useRef, type KeyboardEvent } from 'react';
+import { keyName, type Keys } from '@/game/keys';
 import type { HudState, RaceHud } from '@/game/types';
 import type { FastSink } from './Hud';
 import { useList } from './Menu';
 
-export const STORM_KEYS: readonly (readonly [string, string])[] = [['A and D', 'Steer. The road is wet, so turn early'], ['W', 'Tuck, for speed on the straights'], ['S', 'Brake'], ['Space', 'Hop a works barrier'], ['R', 'Start the race again'], ['Esc', 'Pause']];
 const PLACES = ['', 'First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth', 'Ninth', 'Tenth'];
 export const lap = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, '0')}`;
 const two = (n: number) => String(n).padStart(2, '0');
 
 /** What the helmet camera burns into its picture, plus the few numbers a racer needs. */
-export function StormHud({ state, race, fast, onAgain, onLeave }: { state: HudState; race: RaceHud; fast: FastSink; onAgain(): void; onLeave(): void }) {
-  const speed = useRef<HTMLElement>(null), time = useRef<HTMLElement>(null), fov = useRef<HTMLSpanElement>(null), stamp = useRef<HTMLSpanElement>(null), pack = useRef<HTMLDivElement>(null), level = useRef<HTMLDivElement>(null), shelter = useRef<HTMLParagraphElement>(null);
+export function StormHud({ state, race, fast, keys, touch, onAgain, onLeave }: { state: HudState; race: RaceHud; fast: FastSink; keys: Keys; touch: boolean; onAgain(): void; onLeave(): void }) {
+  const speed = useRef<HTMLElement>(null), time = useRef<HTMLElement>(null), fov = useRef<HTMLSpanElement>(null), stamp = useRef<HTMLSpanElement>(null), pack = useRef<HTMLDivElement>(null), level = useRef<HTMLDivElement>(null), shelter = useRef<HTMLParagraphElement>(null), threat = useRef<HTMLParagraphElement>(null);
 
   useEffect(() => {
     let last = '';
@@ -22,6 +22,7 @@ export function StormHud({ state, race, fast, onAgain, onLeave }: { state: HudSt
       if (time.current) time.current.textContent = lap(r.time);
       if (fov.current) fov.current.textContent = `${r.fov}°`;
       if (shelter.current) shelter.current.style.opacity = r.draft > 0.25 ? '1' : '0';
+      if (threat.current) { const on = r.threat > 0; threat.current.style.opacity = on ? '1' : '0'; if (on) threat.current.textContent = `Meteor, ${Math.max(5, Math.round(r.threat / 5) * 5)} m`; }
       if (pack.current) [...pack.current.children].forEach((c, i) => { (c as HTMLElement).style.left = `${(r.pack[i] * 100).toFixed(2)}%`; });
       const d = new Date(), now = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`;
       if (stamp.current && now !== last) stamp.current.textContent = last = now;
@@ -41,8 +42,9 @@ export function StormHud({ state, race, fast, onAgain, onLeave }: { state: HudSt
       <div className="corner bottom-left standing"><p className="place" key={race.place}><b>{race.place}</b> of {race.of}</p><p className="cam" ref={shelter}>Slipstream</p></div>
       <div className="corner bottom-right standing"><p><b ref={speed}>0</b> km/h</p><p className="cam"><span ref={time as never} />{race.best ? ` best ${lap(race.best)}` : ''}</p><div className="level" aria-hidden="true"><div ref={level} /></div></div>
 
+      <p className="threat" ref={threat} />
       {race.count >= 0 && !done ? <p className="count" key={race.count} role="status">{race.count || 'Go'}</p> : null}
-      {race.count > 0 && !done ? <p className="how"><b>A D</b> steer <b>W</b> tuck <b>S</b> brake <b>Space</b> hop</p> : null}
+      {race.count > 0 && !done ? <p className="how">{touch ? <><b>Stick</b> steer <b>Up</b> tuck <b>Down</b> brake</> : <><b>{keyName(keys.left)} {keyName(keys.right)}</b> steer <b>{keyName(keys.push)}</b> tuck <b>{keyName(keys.brake)}</b> brake <b>{keyName(keys.jump)}</b> hop</>}</p> : null}
       {done ? <Result r={done} best={race.best} onAgain={onAgain} onLeave={onLeave} /> : null}
     </div>
   );

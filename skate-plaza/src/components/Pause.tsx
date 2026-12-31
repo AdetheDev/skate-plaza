@@ -2,26 +2,23 @@
 
 import { useMemo, useState } from 'react';
 import type { SkateEngine, Settings } from '@/game/engine';
+import { plain } from '@/game/keys';
 import type { HudState } from '@/game/types';
+import { KeyEditor } from './Keys';
 import { MISSIONS } from '@/game/story';
 import { Line } from './Line';
 import { CityMap } from './Map';
 import { useList } from './Menu';
 import { SettingsPanel } from './Settings';
-import { STORM_KEYS } from './StormHud';
+import { TOUCH_KEYS, TOUCH_STORM } from './TouchControls';
 
-export const KEYS: readonly (readonly [string, string])[] = [
-  ['W', 'Push, or walk forward'], ['A and D', 'Carve, or balance a grind'], ['S', 'Brake. While carving, powerslide'], ['Hold Space', 'Crouch. Let go to ollie'],
-  ['Q and E', 'Kickflip, heelflip'], ['J and L', 'Pop shuvit, frontside shuvit'], ['Left and right', 'Spin in the air'], ['S or W in the air', 'Land in a manual or nose manual'],
-  ['V', 'Step off or onto the board'], ['Shift', 'Run, on foot'], ['F', 'Talk'], ['Drag', 'Look around'], ['M', 'Map'], ['P', 'Photo mode'], ['R', 'Back to the start point'],
-];
-export function Pause({ engine, state, settings, tab: first, onSettings, onResume, onQuit }: { engine: SkateEngine; state: HudState; settings: Settings; tab: 'map' | 'controls' | 'settings'; onSettings(s: Settings): void; onResume(): void; onQuit(): void }) {
+export function Pause({ engine, state, settings, tab: first, touch, onEditTouch, onSettings, onResume, onQuit }: { engine: SkateEngine; state: HudState; settings: Settings; tab: 'map' | 'controls' | 'settings'; touch: boolean; onEditTouch(): void; onSettings(s: Settings): void; onResume(): void; onQuit(): void }) {
   const [tab, setTab] = useState(first);
   const nav = useList(onResume);
-  const race = !!state.race, keys = race ? STORM_KEYS : KEYS;
+  const race = !!state.race;
   const map = useMemo(() => engine.mapData(), [engine]);
   return (
-    <div className="pause" ref={nav.ref} onKeyDown={(e) => { if (e.code === 'KeyM' && !e.repeat && !race) { e.preventDefault(); if (tab === 'map') onResume(); else setTab('map'); return; } nav.onKeyDown(e); }}>
+    <div className="pause" ref={nav.ref} onKeyDown={(e) => { if (plain(e.code) === settings.keys.map && !e.repeat && !race) { e.preventDefault(); if (tab === 'map') onResume(); else setTab('map'); return; } nav.onKeyDown(e); }}>
       <div className="pause-side">
         <h2>Paused</h2>
         <Line progress={0.16 + (engine.save.done.length / MISSIONS.length) * 0.84} />
@@ -38,7 +35,9 @@ export function Pause({ engine, state, settings, tab: first, onSettings, onResum
       </div>
       <div className="pause-main">
         {tab === 'map' ? <CityMap data={map} /> : null}
-        {tab === 'controls' ? <dl className="key-list">{keys.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl> : null}
+        {tab === 'controls' ? (touch
+          ? <div className="touch-help"><button type="button" className="next" onClick={onEditTouch}>Move or resize the buttons</button><dl className="key-list">{(race ? TOUCH_STORM : TOUCH_KEYS).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></div>
+          : <KeyEditor keys={settings.keys} race={race} onChange={(keys) => onSettings({ ...settings, keys })} />) : null}
         {tab === 'settings' ? <SettingsPanel value={settings} onChange={onSettings} /> : null}
       </div>
     </div>

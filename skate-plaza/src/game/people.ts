@@ -1,6 +1,7 @@
 import { Bone, Group, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, MeshBasicMaterial, NoColorSpace, PlaneGeometry, Quaternion, SkinnedMesh, SRGBColorSpace, TextureLoader, Vector3, type LoadingManager, type MeshStandardMaterial, type Object3D, type Texture } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { fit } from './device';
 import { human, lightHere, strands, type LightHere } from './materials';
 
 export type PersonId = 'teo' | 'ines' | 'dayo' | 'marcus' | 'bode' | 'femi' | 'alhaji' | 'halima' | 'chike' | 'ngozi' | 'walt' | 'theo' | 'sal' | 'ray' | 'dot' | 'june' | 'gus';
@@ -57,7 +58,8 @@ export class CastLibrary {
     const tex = async (file: string, srgb: boolean) => {
       const t = await this.tl.loadAsync(this.base + file);
       t.colorSpace = srgb ? SRGBColorSpace : NoColorSpace; t.flipY = false; t.anisotropy = 8; t.minFilter = LinearMipmapLinearFilter; t.magFilter = LinearFilter;
-      textures.push(t);
+      // Opacity maps have an alpha channel that redrawing would spoil.
+      textures.push(file.includes('opacity') ? t : fit(t, file.startsWith('skater_') ? 1024 : 512));
       return t;
     };
     const old = id === 'teo', extra = PARTS[id] ?? [];

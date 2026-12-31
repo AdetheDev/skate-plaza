@@ -149,12 +149,14 @@ export interface FastHud {
   /** Compass marks: angle from straight ahead, and kind. */
   marks: { a: number; kind: 'goal' | 'person' | 'mission' }[];
   /** Storm run: km/h, seconds, 0..1 along the course, and how sheltered you are. */
-  race?: { speed: number; time: number; along: number; draft: number; fov: number; pack: number[] };
+  race?: { speed: number; time: number; along: number; draft: number; /** Metres to the next meteor, or 0. */ threat: number; fov: number; pack: number[] };
 }
 
 export interface GameCallbacks {
   onHud(state: HudState): void;
   onFast(state: FastHud): void;
+  /** The graphics driver gave up, usually for want of memory. */
+  onLost?(): void;
   /** A mission or chapter finished; the interface may want to save or congratulate. */
   onProgress?(save: unknown): void;
 }

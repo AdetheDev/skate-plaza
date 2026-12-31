@@ -45,7 +45,7 @@ export const HELMET = {
   uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uSize: { value: new Vector2(1, 1) }, uRush: { value: 0 }, uHit: { value: 0 }, uWet: { value: 1 }, uRoll: { value: 0 } },
   vertexShader: VERT,
   fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime, uRush, uHit, uWet, uRoll; uniform vec2 uSize; varying vec2 vUv; ${NOISE}
-    vec2 bend( vec2 q, float k ){ float r2 = dot( q, q ), c = .25 + .25 * uSize.y * uSize.y / ( uSize.x * uSize.x ); return q * ( 1. + k * r2 ) / ( 1. + k * c ); }
+    vec2 bend( vec2 q, float k ){ float r2 = dot( q, q ), c = .25 + .25 * min( 1., uSize.y * uSize.y / ( uSize.x * uSize.x ) ); return q * ( 1. + k * r2 ) / ( 1. + k * c ); }
     // Beads that sit on the glass, and a few that the wind drags outwards.
     vec3 beads( vec2 p, float size, float t ){ vec2 g = p * size, i = floor( g ); vec3 o = vec3( 0. );
       float r = h21( i ), life = fract( t * ( .07 + r * .09 ) + r * 9. ); vec2 c = vec2( h2( i + 4. ), h21( i + 8. ) ) * .6 + .2; vec2 d = fract( g ) - c; float rad = ( .07 + .19 * r * r ) * smoothstep( 0., .06, life ) * smoothstep( 1., .55, life );

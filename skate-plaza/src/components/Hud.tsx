@@ -1,6 +1,7 @@
 'use client';
 
 import { memo, useEffect, useRef, type RefObject } from 'react';
+import { keyName, type Keys } from '@/game/keys';
 import type { FastHud, HudState } from '@/game/types';
 import { Line } from './Line';
 
@@ -14,9 +15,9 @@ const release = (e: React.MouseEvent<HTMLButtonElement>) => { if (e.detail > 0) 
 const DIRS = ['N', '', 'NW', '', 'W', '', 'SW', '', 'S', '', 'SE', '', 'E', '', 'NE', ''];
 const SPAN = 1.15; // radians from the centre of the compass to its edge
 
-export const Hud = memo(function Hud({ state, fast, actions }: { state: HudState; fast: FastSink; actions: HudActions }) {
+export const Hud = memo(function Hud({ state, fast, keys, touch, actions }: { state: HudState; fast: FastSink; keys: Keys; touch: boolean; actions: HudActions }) {
   const bar = useRef<HTMLDivElement>(null), tick = useRef<HTMLDivElement>(null), ticks = useRef<HTMLDivElement>(null), marks = useRef<HTMLDivElement>(null), goal = useRef<HTMLDivElement>(null), metres = useRef<HTMLSpanElement>(null);
-  const { phase, comboState } = state;
+  const { phase, comboState } = state, K = (a: keyof Keys) => <b>{keyName(keys[a])}</b>;
 
   useEffect(() => {
     fast.current = (v) => {
@@ -36,7 +37,7 @@ export const Hud = memo(function Hud({ state, fast, actions }: { state: HudState
   }, [fast]);
 
   if (phase === 'photo') {
-    return <div className="hud"><div className="corner bottom-right"><p className="keys"><b>Drag</b> orbit <b>Scroll</b> zoom</p><button type="button" className="text-button" onClick={(e) => { release(e); actions.photo(); }}><b>P</b> Back to skating</button></div></div>;
+    return <div className="hud"><div className="corner bottom-right"><p className="keys"><b>Drag</b> orbit <b>{touch ? 'Pinch' : 'Scroll'}</b> zoom</p><button type="button" className="text-button" onClick={(e) => { release(e); actions.photo(); }}>{touch ? null : K('photo')} Back to skating</button></div></div>;
   }
   if (phase === 'talk' && state.talk) {
     const t = state.talk;
@@ -47,7 +48,7 @@ export const Hud = memo(function Hud({ state, fast, actions }: { state: HudState
           <span className="who" data-mine={t.mine}>{t.name}</span>
           <span className="said" key={t.step} aria-live="polite">{t.text}</span>
         </button>
-        <div className="corner bottom-right"><p className="keys"><b>Space</b> next</p><button type="button" className="text-button" onClick={(e) => { release(e); actions.skip(); }}>Skip</button></div>
+        <div className="corner bottom-right">{touch ? null : <p className="keys"><b>Space</b> next</p>}<button type="button" className="text-button" onClick={(e) => { release(e); actions.skip(); }}>Skip</button></div>
       </div>
     );
   }
@@ -84,7 +85,7 @@ export const Hud = memo(function Hud({ state, fast, actions }: { state: HudState
 
       <div className="centre">
         {state.note ? <p className="note" key={state.note.id} role="status">{state.note.text}</p> : null}
-        {state.prompt ? <button type="button" className="prompt" onClick={(e) => { release(e); actions.interact(); }}><b>F</b>{state.prompt}</button> : null}
+        {state.prompt ? <button type="button" className="prompt" onClick={(e) => { release(e); actions.interact(); }}>{touch ? null : K('talk')}{state.prompt}</button> : null}
         <div className="balance" data-on={state.balancing} aria-hidden="true">
           <svg viewBox="0 0 200 60" width="200" height="60"><path d="M12 48 Q100 -2 188 48" fill="none" stroke="currentColor" strokeWidth="2.4" /><path d="M7 41 L16 54 M193 41 L184 54" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" /></svg>
           <div ref={tick} className="tick"><span /></div>
@@ -97,10 +98,10 @@ export const Hud = memo(function Hud({ state, fast, actions }: { state: HudState
         </div>
       ) : null}
 
-      <div className="corner bottom-right">
-        <p className="keys">{state.onFoot ? <><b>WASD</b> walk <b>Shift</b> run <b>V</b> skate</> : <><b>W</b> push <b>Space</b> ollie <b>Q E</b> flip <b>V</b> walk</>}</p>
-        <p className="keys"><b>M</b> map <b>P</b> photo <b>Esc</b> pause</p>
-      </div>
+      {touch ? null : <div className="corner bottom-right">
+        <p className="keys">{state.onFoot ? <>{K('push')} walk {K('run')} run {K('walk')} skate</> : <>{K('push')} push {K('jump')} ollie {K('kickflip')} {K('heelflip')} flip {K('walk')} walk</>}</p>
+        <p className="keys">{K('map')} map {K('photo')} photo <b>Esc</b> pause</p>
+      </div>}
     </div>
   );
 });

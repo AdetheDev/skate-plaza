@@ -1,4 +1,5 @@
 import { PerspectiveCamera, Vector3 } from 'three';
+import { tallFov } from './device';
 import type { ColliderWorld } from './world';
 import type { SkatePhysics } from './physics';
 import type { Phase } from './types';
@@ -32,7 +33,7 @@ export class ChaseCamera {
   }
   /** Hold a framed view. `ease` is how quickly to move there; 0 cuts. */
   frame(pos: Vector3, at: Vector3, fov: number, ease = 0): void {
-    if (!ease) { this.pos.copy(pos); this.look.copy(at); this.camera.fov = fov; this.camera.updateProjectionMatrix(); this.posV.set(0, 0, 0); }
+    if (!ease) { this.pos.copy(pos); this.look.copy(at); this.camera.fov = tallFov(fov, this.camera.aspect); this.camera.updateProjectionMatrix(); this.posV.set(0, 0, 0); }
     this.shot = { pos: pos.clone(), at: at.clone(), fov, ease };
   }
   release(cut = false): void { if (this.shot && !cut) this.blend = 1; this.shot = null; }
@@ -189,6 +190,7 @@ export class ChaseCamera {
   }
 
   private setFov(f: number, dt: number): void {
+    f = tallFov(f, this.camera.aspect);
     const next = this.camera.fov + (f - this.camera.fov) * damp(dt, 4);
     if (Math.abs(next - this.camera.fov) > 1e-3) { this.camera.fov = next; this.camera.updateProjectionMatrix(); }
   }

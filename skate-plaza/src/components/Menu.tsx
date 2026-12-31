@@ -5,6 +5,7 @@ import { BOARD_ORDER, BOARDS, PLACES, RIDER_ORDER, RIDERS, type BoardId, type Ri
 import type { Save } from '@/game/director';
 import type { Settings } from '@/game/engine';
 import { MISSIONS } from '@/game/story';
+import { KeyEditor } from './Keys';
 import { Line } from './Line';
 import { SettingsPanel } from './Settings';
 import { lap } from './StormHud';
@@ -21,7 +22,7 @@ export interface MenuActions {
   touch(): void;
   move(): void;
 }
-type Screen = 'title' | 'place' | 'rider' | 'board' | 'settings' | 'credits';
+type Screen = 'title' | 'place' | 'rider' | 'board' | 'settings' | 'keys' | 'credits';
 const PLACE_ORDER: WorldId[] = ['lagos', 'newyork', 'plaza'];
 const STAT_NAMES: [keyof Stats, string][] = [['pop', 'Pop'], ['speed', 'Speed'], ['turn', 'Turning'], ['balance', 'Balance'], ['flip', 'Flip']];
 
@@ -54,7 +55,7 @@ function Bars({ stats }: { stats: Stats }) {
   return <dl className="bars">{STAT_NAMES.map(([k, n]) => <div key={k}><dt>{n}</dt><dd aria-label={`${stats[k]} of 5`}><i style={{ transform: `scaleX(${stats[k] / 5})` }} /></dd></div>)}</dl>;
 }
 
-export function Menu({ heading, save, loading, place, rider, board, settings, actions }: { heading: string; save: Save; loading: number | null; place: WorldId; rider: RiderId; board: BoardId; settings: Settings; actions: MenuActions }) {
+export function Menu({ heading, save, loading, place, rider, board, settings, touch, onEditTouch, actions }: { heading: string; touch: boolean; onEditTouch(): void; save: Save; loading: number | null; place: WorldId; rider: RiderId; board: BoardId; settings: Settings; actions: MenuActions }) {
   const [screen, setScreen] = useState<Screen>('title');
   const [story, setStory] = useState(true);
   const [dark, setDark] = useState(false);
@@ -66,7 +67,7 @@ export function Menu({ heading, save, loading, place, rider, board, settings, ac
   return (
     <div className="menu" data-screen={screen} data-busy={busy}>
       {screen === 'title' ? (
-        <Title save={save} done={done} busy={busy}
+        <Title save={save} done={done} busy={busy} touch={touch}
           onContinue={() => { actions.touch(); actions.start(true, false); }}
           onStory={() => { setStory(true); if (save.started) actions.fresh(); go('place'); }}
           onFree={() => { setStory(false); go('place'); }} onStorm={() => { actions.touch(); actions.move(); actions.storm(); }} go={go} />
@@ -113,7 +114,8 @@ export function Menu({ heading, save, loading, place, rider, board, settings, ac
           <Bars stats={BOARDS[board].stats} />
         </Panel>
       ) : null}
-      {screen === 'settings' ? <Panel title="Settings" back={() => go('title')}><SettingsPanel value={settings} onChange={actions.settings} /></Panel> : null}
+      {screen === 'settings' ? <Panel title="Settings" back={() => go('title')}><SettingsPanel value={settings} onChange={actions.settings} controls={touch ? { label: 'Move or resize the touch buttons', open: onEditTouch } : { label: 'Change the keys', open: () => go('keys') }} /></Panel> : null}
+      {screen === 'keys' ? <Panel title="Keys" back={() => go('settings')}><KeyEditor keys={settings.keys} onChange={(keys) => actions.settings({ ...settings, keys })} /></Panel> : null}
       {screen === 'credits' ? (
         <Panel title="Credits" back={() => go('title')}>
           <div className="credits">
@@ -127,7 +129,7 @@ export function Menu({ heading, save, loading, place, rider, board, settings, ac
   );
 }
 
-function Title({ save, done, busy, onContinue, onStory, onFree, onStorm, go }: { save: Save; done: number; busy: boolean; onContinue(): void; onStory(): void; onFree(): void; onStorm(): void; go(s: Screen): void }) {
+function Title({ save, done, busy, touch, onContinue, onStory, onFree, onStorm, go }: { save: Save; done: number; busy: boolean; touch: boolean; onContinue(): void; onStory(): void; onFree(): void; onStorm(): void; go(s: Screen): void }) {
   const nav = useList(), [sure, setSure] = useState(false), more = save.started && done < MISSIONS.length;
   return (
     <div className="title" ref={nav.ref} onKeyDown={nav.onKeyDown}>
@@ -137,11 +139,11 @@ function Title({ save, done, busy, onContinue, onStory, onFree, onStorm, go }: {
         {more ? <button type="button" data-first disabled={busy} onClick={onContinue}>Continue</button> : null}
         {sure ? <button type="button" data-first onClick={onStory}>Erase progress and start again</button> : <button type="button" data-first={!more || undefined} disabled={busy} onClick={() => (save.started ? setSure(true) : onStory())}>New story</button>}
         <button type="button" disabled={busy} onClick={onFree}>Free skate</button>
-        <button type="button" disabled={busy} onClick={onStorm}>Storm run{save.storm.time ? <small>best {lap(save.storm.time)}</small> : <small>a downhill race</small>}</button>
+        <button type="button" disabled={busy} onClick={onStorm}>Storm run{save.storm.time ? <small>best {lap(save.storm.time)}</small> : <small>downhill, under falling meteors</small>}</button>
         <button type="button" onClick={() => go('settings')}>Settings</button>
         <button type="button" onClick={() => go('credits')}>Credits</button>
       </nav>
-      <p className="needs">You’ll need a keyboard or a gamepad.</p>
+      <p className="needs">{touch ? 'Turn your phone sideways for the best view.' : 'You’ll need a keyboard or a gamepad. You can change the keys in Settings.'}</p>
     </div>
   );
 }

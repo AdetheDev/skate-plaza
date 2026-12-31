@@ -121,6 +121,17 @@ export class SkateAudio {
     g.rain.gain.setTargetAtTime(0.05 * k, t, 0.2); g.air.gain.setTargetAtTime(k * Math.min(0.34, v * v * 0.00026) * (0.86 + 0.14 * Math.sin(t * 7.3) * Math.sin(t * 3.1)), t, 0.08); g.airTone.frequency.setTargetAtTime(260 + v * 21, t, 0.1);
     g.water.gain.setTargetAtTime(k * (down ? Math.min(0.17, v * 0.0052) : 0), t, down ? 0.05 : 0.02); g.pack.gain.setTargetAtTime(k * near * 0.13, t, 0.1);
   }
+  /** A meteor on its way down: a rush that builds until it lands. */
+  meteor(fall: number): void {
+    const c = this.ctx; if (!c) return;
+    const t = c.currentTime, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = this.noise; s.loop = true; f.type = 'bandpass'; f.Q.value = 1.4; f.frequency.setValueAtTime(2600, t); f.frequency.exponentialRampToValueAtTime(420, t + fall);
+    g.gain.setValueAtTime(0.002, t); g.gain.exponentialRampToValueAtTime(0.34, t + fall); g.gain.exponentialRampToValueAtTime(0.0008, t + fall + 0.12);
+    s.connect(f).connect(g).connect(this.bus); s.start(t); s.stop(t + fall + 0.15);
+  }
+  impact(near: number): void { if (!this.ctx) return; const k = 0.35 + near * 0.65; this.burst(0.9, 0.7 * k, 'lowpass', 520, 0.6); this.burst(0.25, 0.4 * k, 'bandpass', 1800, 0.7); this.knock(96, 30, 0.7, 0.9 * k, 0, 'sine'); }
+  /** Phones silence the page when it goes to the background, and leave it silent. */
+  wake(): void { if (this.ctx && this.ctx.state !== 'running') void this.ctx.resume().catch(() => undefined); }
   beep(high: boolean): void { this.knock(high ? 1180 : 590, high ? 1176 : 588, high ? 0.5 : 0.14, 0.12, 0, 'square'); }
   thunder(delay: number): void { if (!this.ctx) return; this.burst(3.4, 0.34, 'lowpass', 160, 0.4, delay); this.burst(1.1, 0.2, 'lowpass', 420, 0.5, delay + 0.05); this.knock(52, 27, 2.6, 0.3, delay, 'sine'); }
   scrape(hard: number): void { if (this.ctx) { this.burst(0.28, Math.min(0.5, 0.1 + hard * 0.06), 'bandpass', 2500, 1.6); this.knock(190, 80, 0.12, Math.min(0.6, hard * 0.09)); } }

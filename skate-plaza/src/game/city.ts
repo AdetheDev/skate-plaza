@@ -2,6 +2,7 @@ import { BufferAttribute, BufferGeometry, Group, LinearFilter, LinearMipmapLinea
 import { TextureLoader } from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { EquirectangularReflectionMapping } from 'three';
+import { fit } from './device';
 import { LightGrid, type Assets } from './assets';
 import { baked, FREE_TILE, scan, type Surface } from './materials';
 import type { Layout, Rail, Solid } from './types';
@@ -141,7 +142,7 @@ export async function loadCity(id: CityId, base: string, shared: Assets, manager
     if (kind === 'mask') t.format = RedFormat;
     t.flipY = kind === 'srgb';
     t.anisotropy = 8; t.minFilter = LinearMipmapLinearFilter; t.magFilter = LinearFilter;
-    own.push(t);
+    own.push(fit(t, file.startsWith('../') ? 512 : 2048));
     return t;
   };
   const bytes = async () => {

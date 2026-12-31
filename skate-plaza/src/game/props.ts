@@ -1,5 +1,6 @@
 import { AdditiveBlending, BoxGeometry, BufferGeometry, CanvasTexture, Color, Group, InstancedBufferAttribute, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, NoColorSpace, PlaneGeometry, Quaternion, RepeatWrapping, SphereGeometry, SRGBColorSpace, TextureLoader, Vector3, Euler, type LoadingManager, type Texture } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { fit } from './device';
 import type { LightGrid } from './assets';
 import { night, placed, type LightHere } from './materials';
 import type { Layout } from './types';
@@ -20,7 +21,7 @@ export class PropLibrary {
     return p;
   }
   private async fetch(id: string): Promise<Model> {
-    const tex = async (k: string) => { const t = await this.tl.loadAsync(`${this.base}props/${id}_${k}.webp`); t.colorSpace = k === 'c' ? SRGBColorSpace : NoColorSpace; t.flipY = false; t.wrapS = t.wrapT = RepeatWrapping; t.anisotropy = 8; t.minFilter = LinearMipmapLinearFilter; t.magFilter = LinearFilter; return t; };
+    const tex = async (k: string) => { const t = await this.tl.loadAsync(`${this.base}props/${id}_${k}.webp`); t.colorSpace = k === 'c' ? SRGBColorSpace : NoColorSpace; t.flipY = false; t.wrapS = t.wrapT = RepeatWrapping; t.anisotropy = 8; t.minFilter = LinearMipmapLinearFilter; t.magFilter = LinearFilter; return fit(t, 512); };
     const [file, c, n, r] = await Promise.all([this.gltf.loadAsync(`${this.base}props/${id}.glb`), tex('c'), tex('n'), tex('r')]);
     let body = new BufferGeometry(); const wheels: Model['wheels'] = [];
     file.scene.updateMatrixWorld(true);
