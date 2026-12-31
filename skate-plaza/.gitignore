@@ -1,0 +1,37 @@
+# Dependencies
+node_modules/
+
+# Next.js
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+
+# Environment and secrets
+.env*
+!.env.example
+*.pem
+
+# Logs
+*.log
+
+# Vercel
+.vercel/
+
+# Python and Blender (tools/)
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.blend[0-9]*
+
+# Editors and local tooling
+.idea/
+.vscode/
+.gstack/
+.claude/settings.local.json
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
